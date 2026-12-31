@@ -66,3 +66,51 @@ Required columns: `open,high,low,close,volume`; optional `timestamp`. One row pe
 ### Important data and signal limitations
 
 The Strategy Centre does not claim to fetch live NSE candles by itself. It requires a user-supplied OHLCV file and explicit market context; missing or stale inputs force **WAIT**. Options confirmation and event-risk flags are manual inputs in this initial release, not independently verified feeds. No orders are sent to a broker. Validate calculations and backtests against trusted data before relying on them.
+
+
+## Product blueprint and current implementation status
+
+Abul AI is designed as a stock-first NSE research platform with two separate trading engines and one shared risk system. It is not an automated order execution system.
+
+### Product areas
+
+1. **Command Center** — daily regime, ranked candidates, alerts and market summary.
+2. **Market Intelligence** — NIFTY benchmarks, breadth, volatility and sector rotation.
+3. **Smart Stock Scanner** — ranked NSE equity universe with liquidity and data-quality gates.
+4. **Intraday Engine** — 5-minute/15-minute opening-range breakout, retest and VWAP confirmation.
+5. **Swing Engine** — daily 50/200-day trend, weekly trend confirmation, consolidation breakout/retest and pullback.
+6. **Technical Analyzer** — trend, momentum, ATR, VWAP and price structure.
+7. **F&O Intelligence** — stock derivatives context; index options are not the initial trading focus.
+8. **News Intelligence** — announcements, earnings and event-risk checks.
+9. **AI Trading Analyst** — explains deterministic engine outputs; must not invent prices, signals or probabilities.
+10. **Risk & Trade Planner** — position sizing, stop/target, aggregate exposure and daily loss limits.
+11. **Journal & Analytics** — persistent trades, outcomes and performance.
+12. **Backtesting Lab** — historical replay, expectancy, average R, drawdown and cost-aware analysis.
+
+Existing Heatmap, Options, Patterns, News, FII/DII, Journal, My List and Gemini features remain in the original NSE Desk app. The AI Strategy page is an additional tab, not a replacement for those modules.
+
+### Trading rules implemented in the strategy engine
+
+- Intraday: first 15 minutes define the opening range (three 5-minute candles, or the first 15-minute candle); require a subsequent breakout and retest, VWAP alignment, relative volume confirmation, fresh data and market-regime confirmation.
+- Swing: require at least 210 daily candles, 50 weekly candles, daily 50/200-day alignment, weekly trend confirmation, volume confirmation and a valid structural stop.
+- Market regime: requires both benchmark trend and breadth. Missing inputs produce UNKNOWN and block new recommendations.
+- Score weights are strategy-specific and transparent. Event risk is a negative score factor and a hard gate.
+- Risk controls default to 0.5% capital risk per trade, 1.5% aggregate open risk and 1% intraday daily loss stop. These are configurable starting safeguards, not optimized settings.
+- Intraday volume confirmation uses a same-time historical baseline when loaded from the connected NSE candle service. CSV testing can supply \`timeOfDayVolumeBaseline\`.
+- Backtesting refuses to synthesize missing index regime data. Each row must contain point-in-time \`indexTrend\` (bull/bear/mixed) and \`breadth\` (0–1). Swing weekly trend is aggregated from past daily bars during replay to avoid using future weekly candles.
+
+### CSV format
+
+Daily/intraday CSV required columns: \`open,high,low,close,volume\`. Optional columns: \`timestamp,indexTrend,breadth,vix,timeOfDayVolumeBaseline\`. For historical backtests, indexTrend and breadth are required for every row. For intraday backtests, provide the time-of-day volume baseline. For swing signal analysis, provide a separate weekly CSV with at least 50 rows.
+
+### Known limitations / release gates
+
+- The scanner currently scans a user-entered list of up to 20 symbols, not the complete NSE universe. Full-universe scanning needs a licensed symbol master, tradability filters, throughput controls and a licensed data feed.
+- Market breadth and sector relative strength still need verified automatic feeds; they are user inputs at this stage.
+- Options confirmation and event/news risk are not yet automatically joined to each stock candidate.
+- Gemini explanation is not yet wired to the structured strategy report. The current strategy calculations remain deterministic.
+- The basic backtest is an approximation. It still requires complete point-in-time data, realistic fees/taxes/slippage, corporate actions, a survivorship-safe universe and out-of-sample testing.
+- Cloudflare Worker authentication, rate limiting, API-secret handling and backup encryption remain required Phase 1 security work.
+- Cloudflare Pages deployment and live end-to-end NSE verification have not been completed by this code commit.
+
+Do not describe a module as live-validated merely because its page loads or its JavaScript tests pass. The release gate is source verification, calculation tests, data-source reconciliation, paper trading and end-to-end testing.
