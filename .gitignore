@@ -1,0 +1,9 @@
+# Local Cloudflare credentials
+.dev.vars
+.env
+.env.*
+!.env.example
+
+# Private app exports and backups
+nse-desk-everything_*.json
+*.secret
