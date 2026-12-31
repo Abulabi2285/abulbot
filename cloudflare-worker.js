@@ -104,7 +104,10 @@ async function proxyNse(body) {
       if (typeof value === "string" && value.length < 300) headers.set(name, value);
     }
   }
-  if (/nseindia|niftyindices/.test(target.hostname)) {
+  if (target.hostname === "charting.nseindia.in") {
+    headers.set("Referer", "https://charting.nseindia.in/");
+    headers.set("Origin", "https://charting.nseindia.in");
+  } else if (/nseindia|niftyindices/.test(target.hostname)) {
     headers.set("Referer", "https://www.nseindia.in/");
     headers.set("Origin", "https://www.nseindia.in");
   }
