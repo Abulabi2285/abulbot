@@ -108,6 +108,7 @@ Daily/intraday CSV required columns: \`open,high,low,close,volume\`. Optional co
 - The scanner currently scans a user-entered list of up to 20 symbols, not the complete NSE universe. Full-universe scanning needs a licensed symbol master, tradability filters, throughput controls and a licensed data feed.
 - Market breadth and sector relative strength still need verified automatic feeds; they are user inputs at this stage.
 - Options confirmation and event/news risk are not yet automatically joined to each stock candidate.
+- Bid/ask spread is not yet available from the current candle feed; a missing per-symbol spread is a hard WAIT gate. The scanner intentionally does not reuse one stock's spread across other symbols.
 - Gemini explanation is not yet wired to the structured strategy report. The current strategy calculations remain deterministic.
 - The basic backtest is an approximation. It still requires complete point-in-time data, realistic fees/taxes/slippage, corporate actions, a survivorship-safe universe and out-of-sample testing.
 - Cloudflare Worker authentication, rate limiting, API-secret handling and backup encryption remain required Phase 1 security work.
@@ -127,6 +128,6 @@ The Worker now requires a shared relay secret on every POST route, including NSE
 5. Optionally configure a Cloudflare rate-limiting binding named \`RELAY_LIMITER\`; the Worker applies it by client IP. Without this binding, shared-secret authentication still applies, but rate limiting is not active.
 6. Update the Worker with the current \`cloudflare-worker.js\` and deploy it. The static site must also be redeployed so it sends the new header.
 
-The application now excludes \`nd-relay-key\`, \`nd-gem\` and \`jr-cloud\` from the portable backup export/import. Keep the relay secret and provider keys in Cloudflare secrets / the app's secure connection setup, not in repository files.
+The application now excludes \`nd-relay-key\`, \`nd-gem\` and \`jr-cloud\` from the portable backup export/import. The relay secret is kept in browser local storage for this single-user app and is excluded from portable backups; it is still accessible to same-origin browser code, so this is a shared-secret gate rather than per-user identity authentication. The existing direct-Gemini feature continues to keep its Gemini key in browser local storage; that key is excluded from portable backups but is not server-side protected in this version. Never commit either key to GitHub.
 
 **Important:** the Worker code has been updated in GitHub, but it has not been deployed to your Cloudflare account or tested against your live Pages origin in this session. Do not rely on the relay until these secrets and bindings are configured and the deployed endpoints are verified.
