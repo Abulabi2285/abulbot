@@ -13,7 +13,7 @@ This repository contains the existing NSE Desk application and its Cloudflare re
 The app is static. Connect this repository to Cloudflare Pages and use:
 - Framework preset: **None**
 - Build command: leave blank
-- Build output directory: **/**
+- Build output directory: **.**
 - Root directory: **/**
 
 Every push to `main` can then trigger a Pages deployment. The public Pages URL is the app URL.
