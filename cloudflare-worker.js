@@ -41,7 +41,7 @@ function geminiPage() {
     "  if (event.source !== parent) return;",
     "  const d = event.data || {};",
     "  if (d.nd !== \"gem\" || typeof d.id !== \"number\" || typeof d.path !== \"string\" || typeof d.key !== \"string\") return;",
-    "  if (!/^[a-zA-Z0-9._-]+:(generateContent|streamGenerateContent)(\\\\?alt=sse)?$/.test(d.path)) { send({ nd: \"gem-answer\", id: d.id, status: 400, text: \"Invalid Gemini request\" }); return; }",
+    "  if (!/^[a-zA-Z0-9._-]+:(generateContent|streamGenerateContent)(\\\?alt=sse)?$/.test(d.path)) { send({ nd: \"gem-answer\", id: d.id, status: 400, text: \"Invalid Gemini request\" }); return; }",
     "  const url = \"https://generativelanguage.googleapis.com/v1beta/models/\" + d.path;",
     "  try {",
     "    const response = await fetch(url, { method: d.body ? \"POST\" : \"GET\", headers: { ...(d.body ? { \"Content-Type\": \"application/json\" } : {}), \"x-goog-api-key\": d.key }, body: d.body ? JSON.stringify(d.body) : undefined });",
@@ -79,13 +79,23 @@ async function proxyNse(body) {
     headers.set("Referer", "https://www.nseindia.in/");
     headers.set("Origin", "https://www.nseindia.in");
   }
-  let upstream;
+  let upstream, current = target;
   try {
-    upstream = await fetch(target.toString(), { method: "GET", headers, redirect: "manual" });
+    for (let hop = 0; hop < 5; hop++) {
+      upstream = await fetch(current.toString(), { method: "GET", headers, redirect: "manual" });
+      if (![301, 302, 303, 307, 308].includes(upstream.status)) break;
+      const location = upstream.headers.get("location");
+      if (!location) break;
+      current = new URL(location, current);
+      if (current.protocol !== "https:" || !ALLOWED_HOSTS.has(current.hostname)) {
+        return reply({ error: "redirect-not-allowed" }, 502);
+      }
+      if (hop === 4) return reply({ error: "too-many-redirects" }, 502);
+    }
   } catch {
     return reply({ error: "upstream-unavailable" }, 502);
   }
-  const finalHost = upstream.url ? new URL(upstream.url).hostname : target.hostname;
+  const finalHost = upstream.url ? new URL(upstream.url).hostname : current.hostname;
   if (finalHost && !ALLOWED_HOSTS.has(finalHost)) return reply({ error: "redirect-not-allowed" }, 502);
   const outHeaders = new Headers(CORS);
   outHeaders.set("Cache-Control", "no-store");
@@ -111,7 +121,7 @@ async function journalRequest(payload, env) {
     }
     if (op === "get") {
       if (!Array.isArray(payload.ks) || payload.ks.length > 8) return reply({ error: "bad-data" }, 400);
-      const keys = payload.ks.filter(k => typeof k === "string" && /^(my|set|chat|d:\\d{4}-\\d{2}-\\d{2})$/.test(k));
+      const keys = payload.ks.filter(k => typeof k === "string" && /^(my|set|chat|d:\d{4}-\d{2}-\d{2})$/.test(k));
       if (keys.length !== payload.ks.length) return reply({ error: "bad-data" }, 400);
       if (!keys.length) return reply({ rows: [] });
       const marks = keys.map(() => "?").join(",");
@@ -121,7 +131,7 @@ async function journalRequest(payload, env) {
       return reply({ rows: result.results || [] });
     }
     if (op === "put") {
-      if (typeof payload.k !== "string" || !/^(my|set|chat|d:\\d{4}-\\d{2}-\\d{2})$/.test(payload.k) ||
+      if (typeof payload.k !== "string" || !/^(my|set|chat|d:\d{4}-\d{2}-\d{2})$/.test(payload.k) ||
           typeof payload.v !== "string" || payload.v.length > 1800000 ||
           !Number.isSafeInteger(payload.base) || payload.base < 0) {
         return reply({ error: "bad-data" }, 400);
@@ -149,7 +159,7 @@ async function journalRequest(payload, env) {
 async function geminiRequest(payload) {
   const g = payload && payload.gemini;
   if (!g || typeof g.key !== "string" || typeof g.path !== "string" ||
-      !/^[a-zA-Z0-9._-]+:(generateContent|streamGenerateContent)(\\?alt=sse)?$/.test(g.path)) {
+      !/^[a-zA-Z0-9._-]+:(generateContent|streamGenerateContent)(\?alt=sse)?$/.test(g.path)) {
     return reply({ error: "bad-gemini-request" }, 400);
   }
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" + g.path;
