@@ -1,5 +1,5 @@
 const test=require("node:test");const assert=require("node:assert/strict");const S=require("../strategy-engine.js");
-const up=Array.from({length:260},(_,i)=>{const c=100+i*.35+Math.sin(i/5)*.2;return{t:i,o:c-.1,h:c+.6,l:c-.5,c,v:1000+(i%9)*100}});
+const up=Array.from({length:270},(_,i)=>{const c=100+i*.35+Math.sin(i/5)*.2;return{t:i,o:c-.1,h:c+.6,l:c-.5,c,v:1000+(i%9)*100}});
 const market={indexTrend:"bull",breadth:.68,vix:14};
 test("indicators and input validation",()=>{assert.equal(S.validBars(up,210),true);assert.ok(S.indicators(up).ema200>0);assert.ok(S.indicators(up).atr>0);assert.ok(S.rsi(up.map(x=>x.c))>50)});
 test("regime needs index trend and breadth",()=>{assert.equal(S.regime({changePct:1}).label,"UNKNOWN");assert.equal(S.regime(market).label,"BULLISH")});
