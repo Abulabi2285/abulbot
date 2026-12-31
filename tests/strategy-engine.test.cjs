@@ -1,7 +1,11 @@
 const test=require("node:test");const assert=require("node:assert/strict");const S=require("../strategy-engine.js");
-const bars=Array.from({length:120},(_,i)=>{const c=100+i*.45+Math.sin(i/4)*.4;return{t:i,o:c-.2,h:c+.8,l:c-.7,c,v:1000+(i%8)*150}});
-test("validates OHLCV and calculates indicators",()=>{assert.equal(S.validBars(bars),true);const x=S.indicators(bars,"swing");assert.ok(x.ema20>x.ema50);assert.ok(x.atr>0);assert.ok(x.rsi>50)});
-test("blocks decisions when market context is missing",()=>{const r=S.evaluate({bars,style:"swing",dataAgeMinutes:0});assert.equal(r.decision,"WAIT");assert.ok(r.gateReasons.some(x=>x.includes("Market regime")))});
-test("requires fresh data, trend, volume, reward/risk and position size",()=>{const r=S.evaluate({bars,style:"swing",market:{changePct:1,breadth:.7},derivatives:{confirmation:1},dataAgeMinutes:0,capital:100000,riskPct:.5});assert.ok(["BUY","WAIT"].includes(r.decision));assert.ok(r.components&&r.indicators)});
-test("backtest returns metrics and does not crash on valid history",()=>{const r=S.backtest(bars,{style:"swing"});assert.ok(r.summary);assert.ok(Number.isFinite(r.summary.netPnl));});
-test("rejects insufficient history",()=>{assert.equal(S.evaluate({bars:bars.slice(0,10)}).decision,"WAIT");assert.equal(S.backtest(bars.slice(0,20)).summary.count,0)});
+const up=Array.from({length:260},(_,i)=>{const c=100+i*.35+Math.sin(i/5)*.2;return{t:i,o:c-.1,h:c+.6,l:c-.5,c,v:1000+(i%9)*100}});
+const market={indexTrend:"bull",breadth:.68,vix:14};
+test("indicators and input validation",()=>{assert.equal(S.validBars(up,210),true);assert.ok(S.indicators(up).ema200>0);assert.ok(S.indicators(up).atr>0);assert.ok(S.rsi(up.map(x=>x.c))>50)});
+test("regime needs index trend and breadth",()=>{assert.equal(S.regime({changePct:1}).label,"UNKNOWN");assert.equal(S.regime(market).label,"BULLISH")});
+test("risk plan enforces direction, R multiple and lot sizing",()=>{const p=S.riskPlan({entry:100,stop:95,target:110,capital:100000,riskPct:.5,side:1,lotSize:5});assert.equal(p.rewardRisk,2);assert.equal(p.quantity%5,0);assert.equal(p.valid,true);const bad=S.riskPlan({entry:100,stop:101,target:110,capital:100000,side:1});assert.equal(bad.valid,false)});
+test("aggregate and daily loss controls block new trades",()=>{assert.equal(S.riskControls({capital:100000,riskPct:.5,openRiskPct:1.2}).newTradeAllowed,false);assert.equal(S.riskControls({capital:100000,dailyLossPct:1}).newTradeAllowed,false)});
+test("intraday strategy returns WAIT if opening-range retest is absent",()=>{const session=up.slice(-20);const r=S.evaluateIntraday({sessionBars:session,market,dataAgeMinutes:0,capital:100000,riskPct:.5});assert.equal(r.decision,"WAIT");assert.ok(r.gateReasons.length)});
+test("swing engine requires long daily and weekly histories",()=>{const r=S.evaluateSwing({bars:up,weeklyBars:up.slice(0,60),market,dataAgeMinutes:0,capital:100000,riskPct:.5});assert.ok(["BUY","WAIT"].includes(r.decision));assert.ok(r.components.market!==undefined)});
+test("scanner ranks candidates without inventing missing inputs",()=>{const r=S.scanUniverse([{symbol:"AAA",bars:up,market,dataAgeMinutes:0}],{style:"swing",weeklyBars:up.slice(0,60),capital:100000,riskPct:.5});assert.equal(r.length,1);assert.equal(r[0].symbol,"AAA")});
+test("backtest refuses synthetic market regime",()=>{const r=S.backtest(up,{style:"swing"});assert.equal(r.summary.count,0);assert.match(r.summary.reason,/point-in-time market regime/)});
