@@ -13,7 +13,7 @@ const ALLOWED_HOSTS = new Set([
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, X-NSE-Desk-Key",
   "Access-Control-Max-Age": "86400"
 };
 
@@ -58,6 +58,34 @@ function geminiPage() {
   return new Response(html, {
     headers: { ...CORS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
   });
+}
+
+
+function authorized(request, env) {
+  const expected = env.RELAY_KEY;
+  if (typeof expected !== "string" || expected.length < 32) return { ok: false, status: 501, error: "relay-key-not-configured" };
+  const origin = request.headers.get("Origin");
+  if (env.APP_ORIGIN && origin && origin !== env.APP_ORIGIN) return { ok: false, status: 403, error: "origin-not-allowed" };
+  if (!sameSecret(request.headers.get("X-NSE-Desk-Key") || "", expected)) return { ok: false, status: 401, error: "unauthorized" };
+  return { ok: true };
+}
+async function aiRequest(payload, env) {
+  const a = payload && payload.ai;
+  const allowed = new Set(["@cf/openai/gpt-oss-120b", "@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b"]);
+  if (!a || !allowed.has(a.model) || !Array.isArray(a.messages) || a.messages.length < 1 || a.messages.length > 40) return reply({ error: "bad-ai-request" }, 400);
+  let total = 0;
+  for (const m of a.messages) {
+    if (!m || !["system", "user", "assistant"].includes(m.role) || typeof m.content !== "string" || m.content.length > 24000) return reply({ error: "bad-ai-message" }, 400);
+    total += m.content.length;
+  }
+  if (total > 120000) return reply({ error: "ai-prompt-too-large" }, 413);
+  if (!env.AI || typeof env.AI.run !== "function") return reply({ error: "no-ai" }, 501);
+  try {
+    const result = await env.AI.run(a.model, { messages: a.messages, max_tokens: 8000 });
+    const answer = typeof result === "string" ? result : result?.response || result?.choices?.[0]?.message?.content || result?.result?.response || "";
+    if (typeof answer !== "string" || !answer.trim()) return reply({ error: "empty-ai-response" }, 502);
+    return reply({ text: answer, model: a.model, in: -1, out: -1 });
+  } catch { return reply({ error: "ai-upstream-failed" }, 502); }
 }
 
 async function proxyNse(body) {
@@ -185,7 +213,13 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
     if (request.method === "GET" && url.searchParams.get("gemini") === "1") return geminiPage();
-    if (request.method !== "POST") return reply({ ok: true, service: "NSE Desk relay", version: 1 });
+    if (request.method !== "POST") return reply({ ok: true, service: "NSE Desk relay", version: 2 });
+    const auth = authorized(request, env);
+    if (!auth.ok) return reply({ error: auth.error }, auth.status);
+    if (env.RELAY_LIMITER && typeof env.RELAY_LIMITER.limit === "function") {
+      try { const limit = await env.RELAY_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" }); if (!limit.success) return reply({ error: "rate-limited" }, 429); }
+      catch { return reply({ error: "rate-limit-unavailable" }, 503); }
+    }
 
     let payload;
     try {
@@ -196,6 +230,7 @@ export default {
       return reply({ error: "bad-json" }, 400);
     }
     if (payload.journal) return journalRequest(payload.journal, env);
+    if (payload.ai) return aiRequest(payload, env);
     if (payload.gemini) return geminiRequest(payload);
     return proxyNse(payload);
   }
