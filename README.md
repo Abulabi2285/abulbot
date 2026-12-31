@@ -114,3 +114,19 @@ Daily/intraday CSV required columns: \`open,high,low,close,volume\`. Optional co
 - Cloudflare Pages deployment and live end-to-end NSE verification have not been completed by this code commit.
 
 Do not describe a module as live-validated merely because its page loads or its JavaScript tests pass. The release gate is source verification, calculation tests, data-source reconciliation, paper trading and end-to-end testing.
+
+
+## Secured relay setup (required before the next deployment)
+
+The Worker now requires a shared relay secret on every POST route, including NSE proxy, Journal, Gemini proxy and Cloudflare AI.
+
+1. In Cloudflare Worker **Settings → Variables and Secrets**, add a secret named \`RELAY_KEY\` with a randomly generated value of at least 32 characters.
+2. Set \`JOURNAL_KEY\` to the same value if cloud Journal sync is enabled. The app takes the secret from the path segment in the Worker address, for example \`https://your-worker.workers.dev/YOUR_LONG_SECRET\`; it strips the secret from the saved address and sends it in the \`X-NSE-Desk-Key\` header.
+3. Add the Cloudflare Workers AI binding named \`AI\` if you want the existing Gemini/AI assistant's Cloudflare model fallback to work.
+4. Optionally set \`APP_ORIGIN\` to the exact deployed Pages origin. Requests with a different browser Origin are rejected.
+5. Optionally configure a Cloudflare rate-limiting binding named \`RELAY_LIMITER\`; the Worker applies it by client IP. Without this binding, shared-secret authentication still applies, but rate limiting is not active.
+6. Update the Worker with the current \`cloudflare-worker.js\` and deploy it. The static site must also be redeployed so it sends the new header.
+
+The application now excludes \`nd-relay-key\`, \`nd-gem\` and \`jr-cloud\` from the portable backup export/import. Keep the relay secret and provider keys in Cloudflare secrets / the app's secure connection setup, not in repository files.
+
+**Important:** the Worker code has been updated in GitHub, but it has not been deployed to your Cloudflare account or tested against your live Pages origin in this session. Do not rely on the relay until these secrets and bindings are configured and the deployed endpoints are verified.
