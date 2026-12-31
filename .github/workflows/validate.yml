@@ -1,4 +1,4 @@
-name: Validate NSE Desk
+name: Validate Abul AI NSE Desk
 
 on:
   push:
@@ -17,7 +17,11 @@ jobs:
           node-version: 22
       - name: Check Cloudflare Worker JavaScript syntax
         run: node --check cloudflare-worker.js
+      - name: Check strategy engine syntax
+        run: node --check strategy-engine.js
+      - name: Run strategy engine tests
+        run: node --test tests/strategy-engine.test.cjs
       - name: Check application inline JavaScript
         run: node scripts/check-inline-scripts.cjs
-      - name: Verify app entry point exists
-        run: test -s index.html
+      - name: Verify app entry points
+        run: test -s index.html && test -s strategy.html

@@ -45,3 +45,24 @@ The Gemini API key is entered in the app's own AI settings and is sent to Google
 - NSE and other upstream sources can rate-limit or change their endpoints. A successful deployment does not guarantee uninterrupted market data.
 - This app provides research and analysis tools, not broker execution. Verify prices and calculations before making a trading decision.
 - Test the Worker connection and Journal sync from the app after deployment.
+
+
+## Abul AI Strategy Centre
+
+The new **AI Strategy** tab opens `strategy.html` and uses `strategy-engine.js` for deterministic technical scoring, validation gates, ATR-based position sizing, and a basic historical backtest.
+
+### Supported workflows
+- **Intraday:** upload 5-minute or 15-minute OHLCV candles.
+- **Swing:** upload daily OHLCV candles.
+- **Universe:** enter any NSE stock, NIFTY or BANKNIFTY symbol for analysis context; the uploaded candle file must match the selected symbol and timeframe.
+- **Evidence:** provide broad-market change/breadth, optional derivatives confirmation and event-risk status.
+- **Risk:** default risk budget is 0.5% of capital per trade; user can adjust it. Quantity is capped by both risk budget and exposure limit.
+- **Backtest:** uses the same basic signal rules on the uploaded history. It is a research approximation, not a broker-grade simulator; slippage, fees, taxes, dividends, survivorship bias and intrabar execution uncertainty are not modeled.
+
+### CSV format
+
+Required columns: `open,high,low,close,volume`; optional `timestamp`. One row per candle, chronological. Use real, correctly adjusted data. Intraday and daily files must not be mixed.
+
+### Important data and signal limitations
+
+The Strategy Centre does not claim to fetch live NSE candles by itself. It requires a user-supplied OHLCV file and explicit market context; missing or stale inputs force **WAIT**. Options confirmation and event-risk flags are manual inputs in this initial release, not independently verified feeds. No orders are sent to a broker. Validate calculations and backtests against trusted data before relying on them.
