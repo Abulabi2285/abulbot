@@ -19,6 +19,8 @@ jobs:
         run: node --check cloudflare-worker.js
       - name: Check strategy engine syntax
         run: node --check strategy-engine.js
+      - name: Check strategy page inline JavaScript
+        run: node scripts/check-strategy-page.cjs
       - name: Run strategy engine tests
         run: node --test tests/strategy-engine.test.cjs
       - name: Check application inline JavaScript
