@@ -17,5 +17,7 @@ jobs:
           node-version: 22
       - name: Check Cloudflare Worker JavaScript syntax
         run: node --check cloudflare-worker.js
+      - name: Check application inline JavaScript
+        run: node scripts/check-inline-scripts.cjs
       - name: Verify app entry point exists
         run: test -s index.html
